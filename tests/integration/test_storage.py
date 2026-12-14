@@ -63,7 +63,9 @@ def test_unused_terms(db_path: Path) -> None:
     docs.save("A", "java", a.id)
     with closing(sqlite3.connect(db_path)) as conn:
         assert set(conn.execute("SELECT word FROM terms")) == {
-            ("java",), ("python",), ("testing",)
+            ("java",),
+            ("python",),
+            ("testing",),
         }
         docs.delete(b.id)
         assert list(conn.execute("SELECT word FROM terms")) == [("java",)]

@@ -29,6 +29,11 @@ CREATE TABLE IF NOT EXISTS postings (
     PRIMARY KEY(term_id, doc_id)
 );
 CREATE INDEX IF NOT EXISTS by_document ON postings(doc_id);
+CREATE TRIGGER IF NOT EXISTS remove_unused_term AFTER DELETE ON postings
+WHEN NOT EXISTS (SELECT 1 FROM postings WHERE term_id=OLD.term_id)
+BEGIN
+    DELETE FROM terms WHERE id=OLD.term_id;
+END;
 """
 
 
