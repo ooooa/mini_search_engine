@@ -2,6 +2,7 @@ from pathlib import Path
 
 
 def test_documents(documents: Path) -> None:
+    """Проверяет состав и содержимое тестовых документов в кодировке UTF-8."""
     texts = {p.stem: p.read_text(encoding="utf-8").strip() for p in documents.iterdir()}
     assert texts == {
         "A": "Python basics",
@@ -12,6 +13,7 @@ def test_documents(documents: Path) -> None:
 
 
 def test_isolated_copy(documents: Path, db_path: Path) -> None:
+    """Проверяет, что изменение временной копии не затрагивает оригинал."""
     assert db_path.parent == documents
     assert not db_path.exists()
     (documents / "A.txt").write_text("Изменено", encoding="utf-8")
