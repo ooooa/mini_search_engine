@@ -1,3 +1,4 @@
+import re
 from pathlib import Path
 
 from .conftest import server
@@ -9,11 +10,13 @@ def test_exchange(tmp_path: Path) -> None:
         for name in ("A", "B"):
             cli("add", f"demo/{name}.txt")
         cli("rebuild")
-        query = {"query": "python testing"}
-        body = web.post("/search", data=query).text
-        assert "B.txt" in body and "A.txt" not in body
-        body = web.post("/search", data={**query, "mode": "OR"}).text
-        assert body.index("A.txt") < body.index("B.txt")
+        for mode, expected in (("AND", ["2"]), ("OR", ["1", "2"])):
+            query = "python testing"
+            body = web.post("/search", data={"query": query, "mode": mode}).text
+            output = cli("search", query, "--mode", mode)
+            web_ids = re.findall(r'href="/documents/(\d+)"', body)
+            cli_ids = re.findall(r"^(\d+) ", output, re.MULTILINE)
+            assert web_ids == cli_ids == expected
         web.post("/documents/2/delete").raise_for_status()
         assert "Найдено: 0" in cli("search", "python testing")
         assert "1 A.txt" in cli("search", "python")

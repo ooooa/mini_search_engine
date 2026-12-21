@@ -89,3 +89,13 @@ def test_collection(tmp_path: Path) -> None:
     cli("delete", "2")
     assert "Найдено: 0" in cli("search", "python")
     assert path.exists()
+
+
+def test_installed_examples() -> None:
+    """Примеры в пакете и в репозитории должны совпадать."""
+    from importlib.resources import files
+
+    for name in ("A.txt", "B.txt"):
+        source = Path("demo", name)
+        packaged = files("minisearch").joinpath("demo", name)
+        assert packaged.read_bytes() == source.read_bytes()
