@@ -45,3 +45,47 @@ def test_import(tmp_path: Path) -> None:
     )
     assert not result.stdout and not result.stderr
     assert not list(tmp_path.iterdir())
+
+
+def cli(*args: str) -> str:
+    result = run_cli(*args)
+    assert result.returncode == 0, result.stderr
+    return result.stdout
+
+
+def test_collection(tmp_path: Path) -> None:
+    cli("init")
+    cli("demo")
+    cli("init")
+    cli("rebuild")
+    assert cli("list").splitlines() == ["1 A.txt", "2 B.txt"]
+    assert "Python testing" in cli("show", "2")
+    assert cli("search", "python testing").splitlines()[:3] == [
+        "Найдено: 1",
+        "2 B.txt",
+        "Python testing",
+    ]
+    assert "Найдено: 2" in cli("search", "python testing", "--mode", "OR")
+    for args in [
+        ("search", "!"),
+        ("add", "missing.txt"),
+        ("show", "9"),
+        ("replace", "1", "missing.txt"),
+        ("delete", "9"),
+        ("search", "python", "--mode", "X"),
+    ]:
+        result = run_cli(*args)
+        assert (
+            result.returncode
+            and not result.stdout
+            and result.stderr
+            and "Traceback" not in result.stderr
+        )
+    assert "Python basics" in cli("show", "1")
+    path = tmp_path / "new.md"
+    path.write_text("java")
+    cli("replace", "1", str(path))
+    assert "1 new.md" in cli("search", "java")
+    cli("delete", "2")
+    assert "Найдено: 0" in cli("search", "python")
+    assert path.exists()

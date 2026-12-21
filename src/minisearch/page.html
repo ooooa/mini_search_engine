@@ -1,0 +1,63 @@
+<!doctype html>
+<html lang="ru">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>{{ section }} · Mini Search</title>
+<style>
+*{box-sizing:border-box}
+body{margin:auto;max-width:880px;padding:0 5% 60px;background:#f6f7f3;color:#19352e;font:16px/1.55 system-ui}
+nav,form,.row{display:flex;align-items:center;gap:12px;flex-wrap:wrap}
+nav{padding:24px 0;border-bottom:1px solid #ccd8cf;margin-bottom:48px}
+strong{margin-right:auto;letter-spacing:-.5px;font-size:19px}
+a{color:#096450;text-underline-offset:4px;overflow-wrap:anywhere}
+nav a{text-decoration:none;padding:6px}
+[aria-current]{border-bottom:2px solid}
+h1{font-size:clamp(32px,6vw,48px);letter-spacing:-.04em;margin:0 0 20px}
+input,select,button{padding:11px 14px;border:1px solid #becdc6;border-radius:9px;font:inherit;background:white;max-width:100%}
+input{flex:1;min-width:150px}
+button{background:#11634f;color:white;cursor:pointer;border:none}
+button:hover{filter:brightness(.85)}
+article{background:white;border:1px solid #dde4de;border-radius:14px;padding:20px;margin:16px 0;overflow-wrap:anywhere}
+pre{white-space:pre-wrap;font:inherit}
+small,p{color:#48645b}
+.secondary{background:#e2ebe5;color:#165643}
+.danger{color:#942f23;background:#fbe9e5}
+</style>
+<nav><strong>Mini Search</strong>
+<a href="/" {% if section=="Поиск" %}aria-current="page"{% endif %}>Поиск</a>
+<a href="/documents" {% if section in ("Документы","Документ") %}aria-current="page"{% endif %}>Документы</a></nav>
+<main>
+{% macro upload(id=none) %}
+<form action="/upload" method="post" enctype="multipart/form-data">
+{% if id %}<input type="hidden" name="doc_id" value="{{ id }}">{% endif %}
+<input type="file" name="file" aria-label="Файл TXT или MD" accept=".txt,.md" required>
+<button>{{ "Заменить" if id else "Добавить" }}</button></form>
+{% endmacro %}
+{% if error %}
+<h1>Ошибка</h1><p role="alert">{{ error }}</p><a href="/">К поиску</a>
+{% elif doc %}
+<a href="/documents">← Все документы</a>
+<article><small>№ {{ doc.id }}</small><h2>{{ doc.name }}</h2><pre>{{ doc.text }}</pre></article>
+<h3>Заменить содержимое</h3>{{ upload(doc.id) }}
+<p>Удаление из коллекции не затронет исходный файл.</p>
+<form action="/documents/{{ doc.id }}/delete" method="post"><button class="danger">Удалить из коллекции</button></form>
+{% elif documents is defined %}
+<h1>Документы</h1>
+{{ upload() }}<p>Файлы TXT и MD в кодировке UTF-8</p>
+<div class="row"><form action="/demo" method="post"><button class="secondary">Добавить примеры</button></form>
+<form action="/rebuild" method="post"><button class="secondary">Перестроить индекс</button></form></div>
+<h3>В коллекции · {{ documents|length }}</h3>
+{% for item in documents %}<article><small>№ {{ item.id }}</small> &nbsp; <a href="/documents/{{ item.id }}">{{ item.name }}</a></article>
+{% else %}<p>Добавьте первый документ или загрузите примеры.</p>{% endfor %}
+{% else %}
+<h1>Поиск по коллекции</h1>
+<form method="post" action="/search">
+<input type="search" name="query" aria-label="Запрос" value="{{ query }}" placeholder="Например, python testing" required>
+<select name="mode" aria-label="Режим"><option value="AND">Все слова · AND</option><option value="OR" {% if mode=="OR" %}selected{% endif %}>Любое слово · OR</option></select>
+<button>Найти</button></form>
+{% if hits is defined %}<h3>Найдено: {{ hits|length }}</h3>
+{% for hit in hits %}<article><a href="/documents/{{ hit.id }}">{{ hit.name }}</a><pre>{{ hit.snippet }}</pre></article>
+{% else %}<p>Попробуйте другие слова или режим OR.</p>{% endfor %}
+{% else %}<p>Поиск не учитывает регистр и пунктуацию. <a href="/documents">Добавить документы</a></p>{% endif %}
+{% endif %}
+</main></html>
