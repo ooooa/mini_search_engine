@@ -2,7 +2,7 @@
 
 Источник — MSAI.2026.Fall.Python1_StudentProjects.docx.md. Номера строк относятся к исходному Markdown. Шаги соответствуют [плану](implementation-plan.md), имена тестов — [модулю тестирования](testing.md). См. также [FR и UC](business-requirements.md) и [NFR](architecture.md).
 
-CLI, сайт и обмен данными проверены локально. См. [отчёт этапа III](stage-3-report.md). Расширения относятся к этапу IV.
+См. [итоговую проверку NFR и саморевью](stage-5-report.md). CLI, сайт и обмен данными проверены локально. См. [отчёт этапа III](stage-3-report.md). Расширения относятся к этапу IV.
 
 | Строки | Локальные доказательства |
 |---|---|
