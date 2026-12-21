@@ -2,6 +2,10 @@ import subprocess
 import sys
 from pathlib import Path
 
+import pytest
+
+from minisearch.sqlite import SQLiteStorage
+
 
 def run_cli(*args: str) -> subprocess.CompletedProcess[str]:
     """Запускает minisearch и возвращает код завершения, stdout и stderr."""
@@ -21,7 +25,7 @@ def test_help() -> None:
 def test_unknown_argument() -> None:
     """Проверяет, что неизвестный аргумент даёт ошибку в stderr и ненулевой код."""
     result = run_cli("--unknown")
-    assert result.returncode != 0
+    assert result.returncode == 2
     assert "--unknown" in result.stderr
     assert not result.stdout
 
@@ -66,21 +70,9 @@ def test_collection(tmp_path: Path) -> None:
         "Python testing",
     ]
     assert "Найдено: 2" in cli("search", "python testing", "--mode", "OR")
-    for args in [
-        ("search", "!"),
-        ("add", "missing.txt"),
-        ("show", "9"),
-        ("replace", "1", "missing.txt"),
-        ("delete", "9"),
-        ("search", "python", "--mode", "X"),
-    ]:
-        result = run_cli(*args)
-        assert (
-            result.returncode
-            and not result.stdout
-            and result.stderr
-            and "Traceback" not in result.stderr
-        )
+    result = run_cli("replace", "1", "missing.txt")
+    assert result.returncode == 1 and "Файл не найден" in result.stderr
+    assert not result.stdout and "Traceback" not in result.stderr
     assert "Python basics" in cli("show", "1")
     path = tmp_path / "new.md"
     path.write_text("java")
@@ -99,3 +91,50 @@ def test_installed_examples() -> None:
         source = Path("demo", name)
         packaged = files("minisearch").joinpath("demo", name)
         assert packaged.read_bytes() == source.read_bytes()
+
+
+@pytest.mark.parametrize(
+    ("args", "code"),
+    [
+        (("search", "unknown"), 0),
+        (("search", "!"), 1),
+        (("add", "missing.txt"), 1),
+        (("show", "9"), 1),
+        (("delete", "9"), 1),
+        (("search", "python", "--mode", "X"), 2),
+        (("show", "0"), 2),
+        (("delete", "-1"), 2),
+        (("show", str(2**63)), 2),
+        (("show", "abc"), 2),
+        (("replace", "1"), 2),
+    ],
+)
+def test_cli_exit_codes(args: tuple[str, ...], code: int) -> None:
+    result = run_cli(*args)
+    assert result.returncode == code
+    if code == 0:
+        assert result.stdout.strip() == "Найдено: 0"
+        assert not result.stderr
+    else:
+        assert not result.stdout
+        assert result.stderr and "Traceback" not in result.stderr
+
+
+def test_restart_after_replace_and_delete(tmp_path: Path, db_path: Path) -> None:
+    """Каждая команда открывает базу в новом процессе."""
+    cli("demo")
+    path = tmp_path / "Новая версия.md"
+    path.write_text("Java java", encoding="utf-8")
+    cli("replace", "1", str(path))
+    cli("delete", "2")
+    path.unlink()
+    cli("rebuild")
+    assert cli("list").splitlines() == ["1 Новая версия.md"]
+    assert cli("search", "java").splitlines() == [
+        "Найдено: 1",
+        "1 Новая версия.md",
+        "Java java",
+    ]
+    assert "Найдено: 0" in cli("search", "python basics testing", "--mode", "OR")
+    with SQLiteStorage(db_path).session() as db:
+        assert db.postings("java") == {1: 2}

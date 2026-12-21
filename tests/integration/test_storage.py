@@ -4,7 +4,7 @@ from pathlib import Path
 
 import pytest
 
-from minisearch.models import SearchQuery
+from minisearch.models import Document, SearchQuery
 from minisearch.services import DocumentService, IndexService, SearchService
 from minisearch.sqlite import SQLiteStorage
 from minisearch.storage import Storage
@@ -78,3 +78,40 @@ def test_relative_config(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Non
     first = SQLiteStorage()
     monkeypatch.chdir(tmp_path)
     assert first.path == SQLiteStorage().path == tmp_path / ".minisearch/local.sqlite"
+
+
+def test_replace_with_empty_document(storage: Storage) -> None:
+    docs = DocumentService(storage)
+    original = docs.save("A", "python java")
+    docs.save("A", "", original.id)
+    assert docs.documents() == [Document(original.id, "A", "")]
+    with storage.session() as db:
+        assert not db.postings("python")
+        assert not db.postings("java")
+
+
+def test_replace_preserves_shared_terms_and_updates_frequency(storage: Storage) -> None:
+    docs = DocumentService(storage)
+    a = docs.save("A", "python python java")
+    b = docs.save("B", "python java")
+    docs.save("A", "python rust", a.id)
+    with storage.session() as db:
+        assert db.postings("python") == {a.id: 1, b.id: 1}
+        assert db.postings("java") == {b.id: 1}
+        assert db.postings("rust") == {a.id: 1}
+
+
+def test_duplicate_import_independent_documents(
+    storage: Storage, documents: Path
+) -> None:
+    docs = DocumentService(storage)
+    path = documents / "A.txt"
+    first = docs.import_file(path)
+    second = docs.import_file(path)
+    assert first.id != second.id
+    search = SearchService(storage).search
+    query = SearchQuery("python")
+    assert [r.id for r in search(query)] == [first.id, second.id]
+    docs.delete(first.id)
+    assert docs.documents() == [second]
+    assert [r.id for r in search(query)] == [second.id]

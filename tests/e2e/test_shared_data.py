@@ -2,7 +2,7 @@ import re
 from pathlib import Path
 
 from .conftest import server
-from .test_cli import cli
+from .test_cli import cli, run_cli
 
 
 def test_exchange(tmp_path: Path) -> None:
@@ -30,3 +30,21 @@ def test_exchange(tmp_path: Path) -> None:
     with server(tmp_path) as web:
         assert "rust" in web.get("/documents/3").text
         assert cli("list").splitlines() == ["1 A.txt", "3 C.txt"]
+
+
+def test_database_unavailable(tmp_path: Path, db_path: Path) -> None:
+    """Каталог вместо файла БД вызывает ошибку открытия в обоих интерфейсах."""
+    with server(tmp_path) as web:
+        cli("demo")
+        backup = db_path.rename(tmp_path / "backup.sqlite")
+        db_path.mkdir()
+        result = run_cli("list")
+        assert result.returncode == 1 and not result.stdout
+        assert "Ошибка хранилища" in result.stderr and "Traceback" not in result.stderr
+        response = web.get("/documents")
+        assert response.status_code == 503
+        assert "открыть базу" in response.text and "Traceback" not in response.text
+        db_path.rmdir()
+        backup.rename(db_path)
+        assert "A.txt" in web.get("/documents").text
+        assert "Найдено: 2" in cli("search", "python")

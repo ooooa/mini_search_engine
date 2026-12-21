@@ -36,3 +36,18 @@ def test_snippet() -> None:
     assert result.name == "C"
     assert result.snippet[50:52] == "Ёж"
     assert len(result.snippet) == 102
+
+
+@pytest.mark.parametrize(
+    ("text", "expected"),
+    [
+        ("Ёж" + "." * 110 + "ёж", "Ёж" + "." * 50),
+        ("." * 110 + "Ёж", "." * 50 + "Ёж"),
+        ("До Ёж после", "До Ёж после"),
+    ],
+)
+def test_snippet_first_match_and_boundaries(text: str, expected: str) -> None:
+    index = InvertedIndex()
+    DocumentService(index).save("A", text)
+    (result,) = SearchService(index).search(SearchQuery("ёж"))
+    assert result.snippet == expected

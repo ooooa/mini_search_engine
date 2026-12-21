@@ -37,3 +37,31 @@ def test_forms(tmp_path: Path) -> None:
         assert "rust" in web.get("/documents/3").text
         assert "C.md" not in web.post("/documents/3/delete").text
         assert "Найдено: 0" in web.post("/search", data={"query": "rust"}).text
+
+
+def test_web_invalid_input(tmp_path: Path) -> None:
+    with server(tmp_path) as web:
+        web.post("/demo").raise_for_status()
+        for response, code, message in [
+            (
+                web.post("/search", data={"query": "python", "mode": "XOR"}),
+                400,
+                "Выберите режим",
+            ),
+            (web.post("/upload"), 400, "выберите файл"),
+            (web.get("/documents/abc"), 400, "Проверьте ID"),
+            (web.get("/documents/0"), 400, "Недопустимый ID"),
+            (web.post(f"/documents/{2**63}/delete"), 400, "Недопустимый ID"),
+            (web.post("/documents/99/delete"), 404, "Документ не найден"),
+            (
+                web.post(
+                    "/upload", data={"doc_id": "99"}, files={"file": ("X.txt", b"rust")}
+                ),
+                404,
+                "Документ не найден",
+            ),
+        ]:
+            assert response.status_code == code, response.request.url
+            assert message in response.text and "Traceback" not in response.text
+        assert "Найдено: 2" in web.post("/search", data={"query": "python"}).text
+        assert "Найдено: 0" in web.post("/search", data={"query": "rust"}).text

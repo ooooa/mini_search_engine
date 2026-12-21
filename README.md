@@ -2,6 +2,17 @@
 
 Учебный проект локального поиска по текстам. CLI и локальный сайт FastAPI используют общие сервисы и SQLite.
 
+## Где скачать проект
+
+[Скачать ZIP версии v0.1.1](https://github.com/ooooa/mini_search_engine/archive/refs/tags/v0.1.1.zip) · [Репозиторий GitHub](https://github.com/ooooa/mini_search_engine) · [Код по тегу v0.1.1](https://github.com/ooooa/mini_search_engine/tree/v0.1.1)
+
+Распакуйте архив и откройте каталог с `pyproject.toml`. Если нужен проект с историей изменений, выполните команды ниже.
+
+```sh
+git clone --branch v0.1.1 https://github.com/ooooa/mini_search_engine.git
+cd mini_search_engine
+```
+
 ## Установка
 
 Нужны uv и Python 3.12. Из корня проекта выполните `uv sync --locked --no-dev`, затем `.venv/bin/minisearch --help`. Для подробного журнала используйте `.venv/bin/minisearch --verbose`. Настройка переменных окружения не требуется.
@@ -81,9 +92,32 @@ PY
 
 Постановка и пример A/B взяты из Python Final Project, приложение A, тема 3. Для сайта использованы FastAPI, Uvicorn, python-multipart и Jinja2. Код и тесты этапа III подготовлены с помощью Codex.
 
-## Версия 0.1.0
+## Версия 0.1.1
+
+В этой версии 72 тестовых случая с учётом параметризации pytest. Из них 14 модульных, 34 интеграционных, 22 сквозных и 2 проверки тестовых данных. [Отчёт о проверке](docs/submission.md) сопоставляет требования преподавателя с кодом и тестами. [GitHub Actions](https://github.com/ooooa/mini_search_engine/actions/workflows/ci.yml) выполняет проверки на push и pull request.
+
+### Базовые возможности
 
 Выпуск включает обязательные функции темы № 3. [План этапа V](docs/stage-5.md) и [протокол проверки](docs/stage-5-report.md) описывают готовность к сдаче. Для ручной проверки есть ещё [пять текстов](demo/documents). На пустой базе добавьте их командой `for file in demo/documents/*.txt; do .venv/bin/minisearch add "$file"; done`. Запрос `Python SQLite` найдёт один документ в AND и три в OR.
+
+### Архитектура
+
+```mermaid
+flowchart TB
+    cli["Терминал · cli.py<br/>main() проверяет аргументы<br/>execute() вызывает сервис"] --> app["Application · application.py<br/>Создаёт SQLiteStorage и три сервиса<br/>demo() импортирует A и B"]
+    web["FastAPI · web.py<br/>create_app() подключает маршруты<br/>page() выводит page.html"] --> app
+    app -->|docs| doc["DocumentService<br/>import_file() читает файл<br/>save() добавляет или заменяет<br/>documents() и get() читают<br/>delete() удаляет по ID"]
+    app -->|search| search["SearchService<br/>search() разбирает SearchQuery<br/>postings() даёт ID по слову<br/>AND пересекает, OR объединяет<br/>snippet() выделяет фрагмент"]
+    app -->|index| idx["IndexService<br/>rebuild() открывает запись<br/>Collection.rebuild() заново<br/>считает частоты по текстам<br/>и сохраняет прежние ID"]
+    doc --> port["Storage.session() → Collection<br/>Чтение · get(), documents(), postings()<br/>Запись · save(), delete(), rebuild()"]
+    search --> port
+    idx --> port
+    port --> sql["SQLiteStorage · sqlite.py<br/>session() управляет транзакцией<br/>SQLiteCollection выполняет SQL<br/>_link() записывает частоты"]
+    port -.-> mem["InvertedIndex · storage.py<br/>Хранилище в памяти для тестов<br/>_index_doc() добавляет связи<br/>_unlink() удаляет связи"]
+    sql --> db[("Общий файл SQLite<br/>documents · ID, имена и тексты<br/>terms · уникальные слова<br/>postings · слово, документ, частота")]
+```
+
+Команда CLI и сервер создают отдельные экземпляры Application. Они открывают один файл SQLite. Loader проверяет файлы при импорте, а Tokenizer выделяет слова при индексации и поиске.
 
 ### Как устроен поиск
 
