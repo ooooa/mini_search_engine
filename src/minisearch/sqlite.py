@@ -114,36 +114,45 @@ class SQLiteCollection:
         """Находит ID и частоты без чтения текстов."""
         # JOIN находит связи по ID слова. Из пар (doc_id, frequency)
         # получается словарь, а для неизвестного слова он останется пустым.
-        return dict(
-            self.conn.execute(
-                """SELECT p.doc_id, p.frequency FROM terms t
-               JOIN postings p ON t.id=p.term_id WHERE t.word=?""",
-                (word,),
-            )
+        rows = self.conn.execute(
+            """
+            SELECT postings.doc_id, postings.frequency
+            FROM terms
+            JOIN postings ON postings.term_id = terms.id
+            WHERE terms.word = ?
+            """,
+            (word,),
+        )
+        return dict(rows)
+
+    def _save_postings(self, doc_id: int, frequencies: dict[str, int]) -> None:
+        """Записывает частоты одного документа при сохранении и перестроении."""
+        # Шаг 1. Добавляем в словарь новые слова. У знакомых уже есть ID.
+        # executemany выполняет один запрос для каждого набора параметров.
+        self.conn.executemany(
+            """
+            INSERT INTO terms(word) VALUES (?)
+            ON CONFLICT(word) DO NOTHING
+            """,
+            ((word,) for word in frequencies),
         )
 
-    def _link(self, doc_id: int, counts: dict[str, int]) -> None:
-        """Сохраняет уникальные слова и их частоты."""
-        # Сначала добавляем в общий словарь только новые слова. У слов из других
-        # документов уже есть ID, на которые ссылаются существующие связи.
+        # Шаг 2. Подставляем ID слова и записываем одну связь на каждое
+        # уникальное слово. Например, два «кот» дают одну строку с частотой 2.
         self.conn.executemany(
-            "INSERT INTO terms(word) VALUES (?) ON CONFLICT(word) DO NOTHING",
-            ((word,) for word in counts),
-        )
-        # Теперь у каждого слова есть ID. На каждое уникальное слово документа
-        # вставляем одну строку с его частотой, даже если оно встречается сто раз.
-        self.conn.executemany(
-            """INSERT INTO postings(term_id, doc_id, frequency)
-               VALUES ((SELECT id FROM terms WHERE word=?), ?, ?)""",
-            ((word, doc_id, count) for word, count in counts.items()),
+            """
+            INSERT INTO postings(term_id, doc_id, frequency)
+            VALUES ((SELECT id FROM terms WHERE word = ?), ?, ?)
+            """,
+            ((word, doc_id, count) for word, count in frequencies.items()),
         )
 
     def save(self, name: str, text: str, doc_id: int | None) -> Document:
         """Записывает текст и заменяет его связи в одной транзакции."""
-        counts = Tokenizer.counts(text)
+        frequencies = Tokenizer.counts(text)
         # total() учитывает все повторы. Например, в «кот кот дом» три токена,
         # хотя в словаре частот всего два ключа.
-        fields = (name, text, counts.total())
+        fields = (name, text, frequencies.total())
         if doc_id is None:
             # SQLite выдаёт ID новой записи. Он понадобится для строк postings.
             doc_id = self.conn.execute(
@@ -163,7 +172,7 @@ class SQLiteCollection:
             # поиск продолжит находить слова из предыдущей версии.
             self.conn.execute("DELETE FROM postings WHERE doc_id=?", (doc_id,))
         doc = Document(doc_id, name, text)
-        self._link(doc.id, counts)
+        self._save_postings(doc.id, frequencies)
         return doc
 
     def delete(self, doc_id: int) -> None:
@@ -179,5 +188,10 @@ class SQLiteCollection:
         # индекс даже после удаления исходных файлов с диска.
         self.conn.execute("DELETE FROM postings")
         self.conn.execute("DELETE FROM terms")
-        for doc in self.documents():
-            self._link(doc.id, Tokenizer.counts(doc.text))
+
+        # Курсор выдаёт строки по одной. В Python не создаём список всех
+        # документов, а для индекса нам достаточно ID и исходного текста.
+        rows = self.conn.execute("SELECT id, text FROM documents ORDER BY id")
+        for doc_id, text in rows:
+            frequencies = Tokenizer.counts(text)
+            self._save_postings(doc_id, frequencies)

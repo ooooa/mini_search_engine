@@ -18,10 +18,15 @@ class Tokenizer:
         for match in re.finditer(r"[^\W_]+", text):
             # После casefold() длина может измениться («ß» → «ss»). Для показа
             # фрагмента нужны позиции в оригинале, где «ß» занимает один символ.
-            yield Token(match.group().casefold(), match.start(), match.end())
+            word = match.group().casefold()
+            yield Token(word, match.start(), match.end())
 
     @staticmethod
     def counts(text: str) -> Counter[str]:
         """Считает вхождения каждого нормализованного слова."""
         # Например, для «Ёж, ёж!» в словаре будет одна запись со значением 2.
-        return Counter(token.word for token in Tokenizer.tokens(text))
+        frequencies: Counter[str] = Counter()
+        for token in Tokenizer.tokens(text):
+            # Для нового слова Counter начинает счёт с нуля.
+            frequencies[token.word] += 1
+        return frequencies

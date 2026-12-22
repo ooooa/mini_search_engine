@@ -94,7 +94,7 @@ PY
 
 ## Версия 0.1.1
 
-В этой версии 72 тестовых случая с учётом параметризации pytest. Из них 14 модульных, 34 интеграционных, 22 сквозных и 2 проверки тестовых данных. [Отчёт о проверке](docs/submission.md) сопоставляет требования преподавателя с кодом и тестами. [GitHub Actions](https://github.com/ooooa/mini_search_engine/actions/workflows/ci.yml) выполняет проверки на push и pull request.
+После рефакторинга в рабочей ветке 73 тестовых случая с учётом параметризации pytest. Из них 14 модульных, 35 интеграционных, 22 сквозных и 2 проверки тестовых данных. [Отчёт о проверке](docs/submission.md) сопоставляет требования преподавателя с кодом и тестами. [GitHub Actions](https://github.com/ooooa/mini_search_engine/actions/workflows/ci.yml) выполняет проверки на push и pull request.
 
 ### Базовые возможности
 
@@ -112,12 +112,19 @@ flowchart TB
     doc --> port["Storage.session() → Collection<br/>Чтение · get(), documents(), postings()<br/>Запись · save(), delete(), rebuild()"]
     search --> port
     idx --> port
-    port --> sql["SQLiteStorage · sqlite.py<br/>session() управляет транзакцией<br/>SQLiteCollection выполняет SQL<br/>_link() записывает частоты"]
+    port --> sql["SQLiteStorage · sqlite.py<br/>session() управляет транзакцией<br/>SQLiteCollection выполняет SQL<br/>_save_postings() записывает частоты"]
     port -.-> mem["InvertedIndex · storage.py<br/>Хранилище в памяти для тестов<br/>_index_doc() добавляет связи<br/>_unlink() удаляет связи"]
     sql --> db[("Общий файл SQLite<br/>documents · ID, имена и тексты<br/>terms · уникальные слова<br/>postings · слово, документ, частота")]
 ```
 
 Команда CLI и сервер создают отдельные экземпляры Application. Они открывают один файл SQLite. Loader проверяет файлы при импорте, а Tokenizer выделяет слова при индексации и поиске.
+
+### Как проследить построение индекса по коду
+
+1. [Tokenizer.counts](src/minisearch/tokenizer.py) берёт слова из генератора `tokens`. Для «Python, PYTHON!» счётчик `python` сначала равен 1, затем 2.
+2. [SQLiteCollection.save](src/minisearch/sqlite.py) сохраняет текст и передаёт частоты в `_save_postings`. У документа с ID 7 будет одна связь с `python` и частотой 2. Искать можно сразу.
+3. При `minisearch rebuild` метод `SQLiteCollection.rebuild` заново строит связи из таблицы `documents`. Курсор передаёт Python по одной строке с ID и текстом. Вся операция проходит в одной транзакции. См. [проверку порядка обработки](tests/integration/test_storage.py) и [проверку отката](tests/integration/test_transactions.py).
+4. [SearchService._matching_ids](src/minisearch/services.py) объединяет ID по мере чтения для OR. Для AND пересекает множества начиная с самого маленького. Частые слова и большая выдача всё ещё могут потребовать много памяти.
 
 ### Как устроен поиск
 

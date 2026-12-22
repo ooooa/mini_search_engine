@@ -6,7 +6,7 @@ from pathlib import Path
 
 from .loader import Loader
 from .models import Document, SearchQuery, SearchResult
-from .storage import Storage
+from .storage import Collection, Storage
 from .tokenizer import Tokenizer
 
 log = logging.getLogger(__name__)
@@ -89,27 +89,51 @@ class SearchService:
         """Объединяет или пересекает ID и формирует выдачу в порядке ID."""
         # Множество убирает повторы. Запрос «Python, python!» требует
         # одного обращения к индексу за словом «python».
-        words = {token.word for token in Tokenizer.tokens(query.text)}
+        words = set()
+        for token in Tokenizer.tokens(query.text):
+            words.add(token.word)
+
         if not words:
             log.warning("Пустой запрос")
             raise ValueError("Введите хотя бы одно слово")
         with self.storage.session() as db:
-            # Для каждого слова берём ключи словаря {ID документа: частота}.
-            # Для AND и OR достаточно знать, есть ли слово в документе.
-            groups = [set(db.postings(word)) for word in words]
-            if query.mode == "AND":
-                # Начинаем с самого редкого слова, чтобы сразу сократить
-                # число кандидатов. В пересечении останутся ID из всех групп.
-                groups.sort(key=len)
-                ids = set.intersection(*groups)
-            else:
-                # Объединение включает каждый ID один раз даже при нескольких совпадениях.
-                ids = set.union(*groups)
+            ids = self._matching_ids(db, words, query.mode)
+
             # Читаем полные тексты только для найденных ID в той же транзакции.
             # Сортировка задаёт стабильный порядок независимо от обхода множества.
             results = []
             for doc_id in sorted(ids):
                 doc = db.get(doc_id)
-                results.append(SearchResult(doc.id, doc.name, snippet(doc.text, words)))
+                fragment = snippet(doc.text, words)
+                results.append(SearchResult(doc.id, doc.name, fragment))
         log.info("Поиск %s, найдено %d", query.mode, len(results))
         return results
+
+    @staticmethod
+    def _matching_ids(db: Collection, words: set[str], mode: str) -> set[int]:
+        """Находит ID для непустого набора слов в режиме AND или OR."""
+        # postings возвращает словарь {ID: частота}. Для поиска нужны его ключи.
+        if mode == "OR":
+            # Добавляем ID сразу в общее множество. Повторы исчезнут сами.
+            matches: set[int] = set()
+            for word in words:
+                postings = db.postings(word)
+                matches.update(postings.keys())
+            return matches
+
+        # В AND нужны все слова. Если одного нет, совпадений уже не будет.
+        groups = []
+        for word in words:
+            postings = db.postings(word)
+            if not postings:
+                return set()
+            groups.append(set(postings.keys()))
+
+        # Начинаем с самого редкого слова и оставляем только общие ID.
+        groups.sort(key=len)
+        matches = groups[0]
+        for group in groups[1:]:
+            matches.intersection_update(group)
+            if not matches:
+                break
+        return matches

@@ -80,10 +80,12 @@ class InvertedIndex:
 
     def _index_doc(self, doc: Document) -> None:
         """Связывает слова с ID и частотами."""
-        for word, count in Tokenizer.counts(doc.text).items():
-            # Для нового слова создаём словарь, у знакомого сохраняем связи
-            # с остальными документами и записываем частоту для текущего ID.
-            self._index.setdefault(word, {})[doc.id] = count
+        frequencies = Tokenizer.counts(doc.text)
+        for word, count in frequencies.items():
+            # Отдельный словарь для каждого слова хранит частоты по документам.
+            if word not in self._index:
+                self._index[word] = {}
+            self._index[word][doc.id] = count
 
     def _unlink(self, doc: Document) -> None:
         """Убирает старые связи и опустевшие списки."""
@@ -98,12 +100,13 @@ class InvertedIndex:
         """Записывает новую версию с актуальными частотами."""
         # Сначала проверяем новую версию. Если имя неверное, старые связи
         # останутся целы даже без механизма отката.
-        doc = Document(self._next_id if doc_id is None else doc_id, name, text)
         if doc_id is None:
-            # Выдаём новый ID только при добавлении. Замена сохраняет старый ID.
+            doc = Document(self._next_id, name, text)
             self._next_id += 1
         else:
-            self._unlink(self.get(doc_id))
+            doc = Document(doc_id, name, text)
+            previous = self.get(doc_id)
+            self._unlink(previous)
         self._docs[doc.id] = doc
         self._index_doc(doc)
         return doc

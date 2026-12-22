@@ -6,7 +6,7 @@ import pytest
 
 from minisearch.models import Document, SearchQuery
 from minisearch.services import DocumentService, IndexService, SearchService
-from minisearch.sqlite import SQLiteStorage
+from minisearch.sqlite import SQLiteCollection, SQLiteStorage
 from minisearch.storage import Storage
 
 
@@ -121,3 +121,33 @@ def test_duplicate_import_independent_documents(
     docs.delete(first.id)
     assert docs.documents() == [second]
     assert [r.id for r in search(query)] == [second.id]
+
+
+def test_rebuild_streams_documents(db_path: Path) -> None:
+    """До получения второго текста в Python первый уже должен быть в индексе."""
+    docs = DocumentService(SQLiteStorage(db_path))
+    first = docs.save("A", "Python python")
+    second = docs.save("B", "Python testing")
+
+    with closing(sqlite3.connect(db_path)) as conn, conn:
+        # Наблюдаем за выдачей строк курсором, не измеряя память по порогу,
+        # который зависел бы от версии Python и платформы.
+        seen: list[int] = []
+        probe = conn.cursor()
+
+        def observe(cursor: sqlite3.Cursor, row: tuple) -> tuple:
+            """Проверяет состояние индекса в момент чтения следующего документа."""
+            seen.append(row[0])
+            if row[0] == second.id:
+                # Отдельный курсор создан до установки row_factory.
+                probe.execute("SELECT doc_id, frequency FROM postings")
+                assert probe.fetchall() == [(first.id, 2)]
+            return row
+
+        conn.row_factory = observe
+        SQLiteCollection(conn).rebuild()
+        assert seen == [first.id, second.id]
+
+    with SQLiteStorage(db_path).session() as db:
+        assert db.postings("python") == {first.id: 2, second.id: 1}
+        assert db.postings("testing") == {second.id: 1}
