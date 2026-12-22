@@ -1,7 +1,6 @@
 """Сравнение двух способов поиска по одной и той же базе SQLite."""
 
 import cProfile
-import pstats
 from collections.abc import Callable
 from pathlib import Path
 from tempfile import TemporaryDirectory
@@ -56,20 +55,19 @@ def measure(path: Path, size: int) -> None:
         hits = service.search(query)
         if hits != full_scan(query):
             raise AssertionError(f"Выдача различается для {query}")
-        print(size, query, len(hits))
 
-    def profile(search: Callable[[SearchQuery], list[SearchResult]]) -> None:
-        """Замеряет пять серий запросов и выводит пять самых затратных функций."""
+    def profile(search: Callable[[SearchQuery], list[SearchResult]]) -> float:
+        """Возвращает суммарное время пяти серий запросов в секундах."""
         with cProfile.Profile() as profiler:
             for _ in range(5):
                 for query in QUERIES:
                     search(query)
-        print(size, search.__name__)
-        # Сортировка по cumulative учитывает время всех вложенных вызовов.
-        pstats.Stats(profiler).sort_stats("cumulative").print_stats(5)
+        # Сумма собственного времени функций учитывает вложенные вызовы один раз.
+        return sum(entry.inlinetime for entry in profiler.getstats())
 
-    profile(service.search)
-    profile(full_scan)
+    print(f"Документов: {size}")
+    print(f"Поиск по индексу: {profile(service.search):.3f} с")
+    print(f"Полный перебор:   {profile(full_scan):.3f} с")
 
 
 if __name__ == "__main__":
