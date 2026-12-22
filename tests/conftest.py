@@ -7,6 +7,8 @@ import pytest
 @pytest.fixture
 def documents(tmp_path: Path) -> Path:
     """Копирует документы A–D во временный каталог и возвращает путь к нему."""
+    # A и B берём из демонстрационных данных, C и D дополняют их кириллицей.
+    # Копии можно безопасно изменять и удалять во время теста.
     tests = Path(__file__).parent
     for folder in (tests.parent / "demo", tests / "data"):
         for path in folder.glob("[A-D].*"):

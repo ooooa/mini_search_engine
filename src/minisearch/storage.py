@@ -1,3 +1,5 @@
+"""Интерфейсы хранилища и реализация инвертированного индекса в памяти."""
+
 from collections.abc import Iterator
 from contextlib import AbstractContextManager, contextmanager
 from typing import Protocol
@@ -6,6 +8,8 @@ from .models import Document
 from .tokenizer import Tokenizer
 
 
+# Protocol описывает методы, которые нужны сервисам. Класс подходит,
+# если его методы совместимы по сигнатурам. Явное наследование не требуется.
 class Collection(Protocol):
     """Операции с документами и индексом внутри одной транзакции."""
 
@@ -48,12 +52,16 @@ class InvertedIndex:
     def __init__(self) -> None:
         """Создаёт независимые словари документов и частот."""
         self._docs: dict[int, Document] = {}
+        # Слово → ID документа → число вхождений. Например,
+        # {'python': {1: 2, 3: 1}} означает два вхождения в документе 1 и одно в 3.
         self._index: dict[str, dict[int, int]] = {}
         self._next_id = 1
 
     @contextmanager
     def session(self, *, write: bool = False) -> Iterator[Collection]:
         """Предоставляет текущий индекс без подключения к БД."""
+        # Словари уже доступны в памяти. Параметр write нужен для общего
+        # интерфейса с SQLite, откат транзакций здесь не реализован.
         yield self
 
     def get(self, doc_id: int) -> Document:
@@ -73,10 +81,14 @@ class InvertedIndex:
     def _index_doc(self, doc: Document) -> None:
         """Связывает слова с ID и частотами."""
         for word, count in Tokenizer.counts(doc.text).items():
+            # Для нового слова создаём словарь, у знакомого сохраняем связи
+            # с остальными документами и записываем частоту для текущего ID.
             self._index.setdefault(word, {})[doc.id] = count
 
     def _unlink(self, doc: Document) -> None:
         """Убирает старые связи и опустевшие списки."""
+        # Старый текст подсказывает, какие слова затронуты. Перебирать
+        # весь словарь коллекции для удаления одного документа не нужно.
         for word in Tokenizer.counts(doc.text):
             del self._index[word][doc.id]
             if not self._index[word]:
@@ -84,8 +96,11 @@ class InvertedIndex:
 
     def save(self, name: str, text: str, doc_id: int | None) -> Document:
         """Записывает новую версию с актуальными частотами."""
+        # Сначала проверяем новую версию. Если имя неверное, старые связи
+        # останутся целы даже без механизма отката.
         doc = Document(self._next_id if doc_id is None else doc_id, name, text)
         if doc_id is None:
+            # Выдаём новый ID только при добавлении. Замена сохраняет старый ID.
             self._next_id += 1
         else:
             self._unlink(self.get(doc_id))

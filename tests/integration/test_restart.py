@@ -31,6 +31,8 @@ docs.import_file(Path("B.txt"))
         check=True,
         timeout=10,
     )
+    # Оставляем только базу, чтобы повторное чтение с диска из A.txt и B.txt
+    # не могло скрыть потерю документов при перезапуске.
     for name in ("A.txt", "B.txt"):
         (documents / name).unlink()
 
@@ -38,6 +40,8 @@ docs.import_file(Path("B.txt"))
         """Запрещает восстанавливать индекс при открытии."""
         raise AssertionError("Неожиданное перестроение")
 
+    # Если при открытии индекс построится заново, тест не докажет,
+    # что связи сохранились между запусками.
     monkeypatch.setattr(SQLiteCollection, "rebuild", forbid)
     storage = SQLiteStorage(db_path)
     with storage.session() as db:

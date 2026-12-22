@@ -6,6 +6,7 @@ from .test_cli import cli, run_cli
 
 
 def test_exchange(tmp_path: Path) -> None:
+    """Проверяет, что CLI и сайт видят изменения друг друга без перезапуска."""
     with server(tmp_path) as web:
         for name in ("A", "B"):
             cli("add", f"demo/{name}.txt")
@@ -14,9 +15,11 @@ def test_exchange(tmp_path: Path) -> None:
             query = "python testing"
             body = web.post("/search", data={"query": query, "mode": mode}).text
             output = cli("search", query, "--mode", mode)
+            # Из разной разметки извлекаем общую часть выдачи — ID в порядке показа.
             web_ids = re.findall(r'href="/documents/(\d+)"', body)
             cli_ids = re.findall(r"^(\d+) ", output, re.MULTILINE)
             assert web_ids == cli_ids == expected
+        # Теперь меняем коллекцию через сайт и проверяем результат из терминала.
         web.post("/documents/2/delete").raise_for_status()
         assert "Найдено: 0" in cli("search", "python testing")
         assert "1 A.txt" in cli("search", "python")
@@ -27,6 +30,7 @@ def test_exchange(tmp_path: Path) -> None:
         ).raise_for_status()
         assert "Найдено: 0" in cli("search", "java")
         assert "3 C.txt" in cli("search", "rust")
+    # Новый процесс должен увидеть замену, сохранённую до остановки сервера.
     with server(tmp_path) as web:
         assert "rust" in web.get("/documents/3").text
         assert cli("list").splitlines() == ["1 A.txt", "3 C.txt"]
@@ -44,6 +48,7 @@ def test_database_unavailable(tmp_path: Path, db_path: Path) -> None:
         response = web.get("/documents")
         assert response.status_code == 503
         assert "открыть базу" in response.text and "Traceback" not in response.text
+        # Возвращаем базу на место и проверяем восстановление без перезапуска сайта.
         db_path.rmdir()
         backup.rename(db_path)
         assert "A.txt" in web.get("/documents").text

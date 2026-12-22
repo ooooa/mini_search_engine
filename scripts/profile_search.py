@@ -11,6 +11,8 @@ from minisearch.services import SearchService, snippet
 from minisearch.sqlite import SQLiteStorage
 from minisearch.tokenizer import Tokenizer
 
+# Проверяем три случая — оба слова обязательны, достаточно одного слова,
+# совпадений нет. При каждом замере повторяем одинаковые запросы.
 QUERIES = (
     SearchQuery("python testing"),
     SearchQuery("testing java", "OR"),
@@ -25,6 +27,8 @@ def scan(storage: SQLiteStorage, query: SearchQuery) -> list[SearchResult]:
     with storage.session() as db:
         for doc in db.documents():
             tokens = set(Tokenizer.counts(doc.text))
+            # Для AND все слова запроса должны входить в множество слов текста.
+            # Для OR достаточно непустого пересечения.
             matches = words <= tokens if query.mode == "AND" else bool(words & tokens)
             if matches:
                 hits.append(SearchResult(doc.id, doc.name, snippet(doc.text, words)))
@@ -32,28 +36,36 @@ def scan(storage: SQLiteStorage, query: SearchQuery) -> list[SearchResult]:
 
 
 def measure(path: Path, size: int) -> None:
+    """Готовит базу заданного размера, сверяет выдачу и измеряет оба способа поиска."""
     storage = SQLiteStorage(path)
     with storage.session(write=True) as db:
+        # Слово python есть везде, testing лишь в каждом сотом документе.
+        # Заполнение базы завершаем до начала измерений.
         for i in range(size):
             text = "Python testing" if i % 100 == 0 else "Python basics"
             db.save(str(i), text, None)
     service = SearchService(storage)
 
     def full_scan(query: SearchQuery) -> list[SearchResult]:
+        """Подставляет ту же базу, чтобы обе функции принимали только запрос."""
         return scan(storage, query)
 
     for query in QUERIES:
+        # Сравниваем и порядок результатов, и фрагменты. Замер имеет смысл,
+        # только если обе функции выполняют одну и ту же работу.
         hits = service.search(query)
         if hits != full_scan(query):
             raise AssertionError(f"Выдача различается для {query}")
         print(size, query, len(hits))
 
     def profile(search: Callable[[SearchQuery], list[SearchResult]]) -> None:
+        """Замеряет пять серий запросов и выводит пять самых затратных функций."""
         with cProfile.Profile() as profiler:
             for _ in range(5):
                 for query in QUERIES:
                     search(query)
         print(size, search.__name__)
+        # Сортировка по cumulative учитывает время всех вложенных вызовов.
         pstats.Stats(profiler).sort_stats("cumulative").print_stats(5)
 
     profile(service.search)
@@ -61,6 +73,8 @@ def measure(path: Path, size: int) -> None:
 
 
 if __name__ == "__main__":
+    # Для каждого размера создаём отдельный файл. При выходе из блока
+    # TemporaryDirectory удалит тестовые базы вместе с каталогом.
     with TemporaryDirectory() as folder:
         for size in (100, 1000, 10000):
             measure(Path(folder) / f"{size}.sqlite", size)

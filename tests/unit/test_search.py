@@ -35,6 +35,7 @@ def test_snippet() -> None:
     (result,) = SearchService(index).search(SearchQuery("ёж"))
     assert result.name == "C"
     assert result.snippet[50:52] == "Ёж"
+    # По 50 символов контекста с обеих сторон плюс два символа самого слова.
     assert len(result.snippet) == 102
 
 
@@ -47,6 +48,7 @@ def test_snippet() -> None:
     ],
 )
 def test_snippet_first_match_and_boundaries(text: str, expected: str) -> None:
+    """Проверяет выбор первого совпадения и обрезку фрагмента у границ текста."""
     index = InvertedIndex()
     DocumentService(index).save("A", text)
     (result,) = SearchService(index).search(SearchQuery("ёж"))

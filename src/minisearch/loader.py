@@ -2,11 +2,11 @@ from pathlib import Path
 
 
 class Loader:
-    """Читает локальные файлы и содержимое будущих веб-загрузок."""
+    """Проверяет файлы из терминала и веб-формы по одним правилам."""
 
     @staticmethod
     def decode(name: str, data: bytes) -> str:
-        """Проверяет расширение и декодирует текст."""
+        """Принимает TXT и MD и преобразует байты из UTF-8 в строку."""
         if Path(name).suffix.lower() not in {".txt", ".md"}:
             raise ValueError("Поддерживаются только файлы TXT и MD")
         try:
@@ -18,6 +18,7 @@ class Loader:
     def read(path: Path) -> str:
         """Читает файл и поясняет ошибки доступа."""
         try:
+            # Читаем байты, чтобы системная кодировка не влияла на результат.
             return Loader.decode(path.name, path.read_bytes())
         except FileNotFoundError as error:
             raise FileNotFoundError("Файл не найден") from error

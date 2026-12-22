@@ -1,9 +1,11 @@
+"""Неизменяемые объекты для обмена данными между хранилищем, сервисами и интерфейсами."""
+
 from dataclasses import dataclass
 
 
 @dataclass(frozen=True)
 class Document:
-    """Снимок сохранённого документа."""
+    """Снимок документа на момент чтения. При замене создаётся новый объект с тем же ID."""
 
     id: int
     name: str
@@ -17,7 +19,7 @@ class Document:
 
 @dataclass(frozen=True)
 class SearchQuery:
-    """Запрос с режимом объединения слов."""
+    """Запрос в режиме AND требует всех слов, в режиме OR достаточно одного."""
 
     text: str
     mode: str = "AND"
@@ -39,7 +41,7 @@ class SearchResult:
 
 @dataclass(frozen=True)
 class Token:
-    """Нормализованное слово и границы исходного слова без правого края."""
+    """Слово для поиска и границы среза text[start:end] в исходном тексте."""
 
     word: str
     start: int

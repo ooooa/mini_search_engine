@@ -52,14 +52,17 @@ def test_import(tmp_path: Path) -> None:
 
 
 def cli(*args: str) -> str:
+    """Возвращает вывод успешной команды, при сбое показывает текст ошибки."""
     result = run_cli(*args)
     assert result.returncode == 0, result.stderr
     return result.stdout
 
 
 def test_collection(tmp_path: Path) -> None:
+    """Проверяет работу с коллекцией от загрузки примеров до замены и удаления."""
     cli("init")
     cli("demo")
+    # Повторный init и перестроение индекса должны сохранить оба примера.
     cli("init")
     cli("rebuild")
     assert cli("list").splitlines() == ["1 A.txt", "2 B.txt"]
@@ -70,6 +73,7 @@ def test_collection(tmp_path: Path) -> None:
         "Python testing",
     ]
     assert "Найдено: 2" in cli("search", "python testing", "--mode", "OR")
+    # Неудачная замена должна сохранить старый текст и вернуть понятную ошибку.
     result = run_cli("replace", "1", "missing.txt")
     assert result.returncode == 1 and "Файл не найден" in result.stderr
     assert not result.stdout and "Traceback" not in result.stderr
@@ -110,6 +114,7 @@ def test_installed_examples() -> None:
     ],
 )
 def test_cli_exit_codes(args: tuple[str, ...], code: int) -> None:
+    """Различает успех (0), сбой операции (1) и ошибку аргументов (2)."""
     result = run_cli(*args)
     assert result.returncode == code
     if code == 0:
@@ -127,6 +132,7 @@ def test_restart_after_replace_and_delete(tmp_path: Path, db_path: Path) -> None
     path.write_text("Java java", encoding="utf-8")
     cli("replace", "1", str(path))
     cli("delete", "2")
+    # Перестроение должно использовать копию из SQLite даже без исходного файла.
     path.unlink()
     cli("rebuild")
     assert cli("list").splitlines() == ["1 Новая версия.md"]

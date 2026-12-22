@@ -11,6 +11,8 @@ def test_equivalence(storage: Storage) -> None:
     b = docs.save("B", "Python testing")
     c = docs.save("C", "Ёж, ёж! Поиск.")
     d = docs.save("D", "Поиск, ёж! ЁЖ.")
+    # Размечаем слова вручную. Ошибка в токенизаторе движка тогда
+    # не попадёт одновременно и в результат, и в ожидаемый ответ.
     corpus = {
         a.id: {"python", "basics"},
         b.id: {"python", "testing"},
@@ -34,6 +36,8 @@ def test_equivalence(storage: Storage) -> None:
                 assert [r.id for r in found] == sorted(expected), (text, mode)
 
     compare()
+    # После замены и удаления обновляем эталон вручную. Перестроение
+    # индекса должно оставить эталонную выдачу без изменений.
     docs.save("A", "Java", a.id)
     corpus[a.id] = {"java"}
     compare()

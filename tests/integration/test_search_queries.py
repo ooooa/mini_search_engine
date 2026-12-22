@@ -9,6 +9,7 @@ from minisearch.storage import Storage
 def test_search_three_or_more_words(storage: Storage, mode: str) -> None:
     """Каждое слово влияет на выдачу независимо от порядка обхода множества."""
     docs = DocumentService(storage)
+    # Добавляем все непустые сочетания трёх слов и документ без совпадений.
     for text in (
         "python java testing",
         "python java",
@@ -36,6 +37,7 @@ def test_search_order_with_non_sequential_ids(storage: Storage) -> None:
 
 
 def test_search_whole_words_only(storage: Storage) -> None:
+    """Проверяет границы слова при совпадении с частью более длинного слова."""
     docs = DocumentService(storage)
     docs.save("A", "pythonista mypython")
     match = docs.save("B", "Изучаем Python-3_12!")
@@ -45,6 +47,7 @@ def test_search_whole_words_only(storage: Storage) -> None:
 
 @pytest.mark.parametrize("mode", ["AND", "OR"])
 def test_search_repeated_mixed_terms(storage: Storage, mode: str) -> None:
+    """Проверяет, что повторы и регистр не меняют поиск по нескольким словам."""
     docs = DocumentService(storage)
     docs.save("A", "python")
     docs.save("B", "python java")

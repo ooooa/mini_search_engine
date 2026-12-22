@@ -19,6 +19,7 @@ def test_collection(storage: Storage, documents: Path) -> None:
     a = docs.import_file(path)
     empty = docs.save(a.name, "")
     assert docs.documents() == [a, empty]
+    # Изменения на диске должны попасть в коллекцию только после повторного импорта.
     path.write_text("Java java", encoding="utf-8")
     assert docs.get(a.id) == a
     changed = docs.import_file(path, a.id)
@@ -61,6 +62,8 @@ def test_unused_terms(db_path: Path) -> None:
     a = docs.save("A", "python basics")
     b = docs.save("B", "python testing")
     docs.save("A", "java", a.id)
+    # Смотрим прямо в terms. Пустая выдача не покажет, осталось ли
+    # в словаре слово, на которое уже нет ссылок.
     with closing(sqlite3.connect(db_path)) as conn:
         assert set(conn.execute("SELECT word FROM terms")) == {
             ("java",),
@@ -81,6 +84,7 @@ def test_relative_config(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Non
 
 
 def test_replace_with_empty_document(storage: Storage) -> None:
+    """Проверяет, что пустая версия сохраняет ID и убирает все старые связи."""
     docs = DocumentService(storage)
     original = docs.save("A", "python java")
     docs.save("A", "", original.id)
@@ -91,6 +95,7 @@ def test_replace_with_empty_document(storage: Storage) -> None:
 
 
 def test_replace_preserves_shared_terms_and_updates_frequency(storage: Storage) -> None:
+    """Проверяет пересчёт частот при замене без потери связей второго документа."""
     docs = DocumentService(storage)
     a = docs.save("A", "python python java")
     b = docs.save("B", "python java")
@@ -104,6 +109,7 @@ def test_replace_preserves_shared_terms_and_updates_frequency(storage: Storage) 
 def test_duplicate_import_independent_documents(
     storage: Storage, documents: Path
 ) -> None:
+    """Проверяет, что две копии файла получают разные ID и удаляются независимо."""
     docs = DocumentService(storage)
     path = documents / "A.txt"
     first = docs.import_file(path)

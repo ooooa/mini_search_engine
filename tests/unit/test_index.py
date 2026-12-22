@@ -11,6 +11,7 @@ def test_invariant() -> None:
     assert not index.postings("testing")
     assert index.postings("java") == {b.id: 2}
     assert index.postings("python") == {a.id: 1}
+    # Повторное построение не должно удваивать частоты.
     index.rebuild()
     index.rebuild()
     assert index.postings("java") == {b.id: 2}

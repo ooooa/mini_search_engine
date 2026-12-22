@@ -4,6 +4,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>{{ section }} · Mini Search</title>
 <style>
+{# Ограничиваем ширину текста и разрешаем перенос элементов форм на узких экранах. -#}
 *{box-sizing:border-box}
 body{margin:auto;max-width:880px;padding:0 5% 60px;background:#f6f7f3;color:#19352e;font:16px/1.55 system-ui}
 nav,form,.row{display:flex;align-items:center;gap:12px;flex-wrap:wrap}
@@ -23,16 +24,19 @@ small,p{color:#48645b}
 .secondary{background:#e2ebe5;color:#165643}
 .danger{color:#942f23;background:#fbe9e5}
 </style>
+{# По названию раздела отмечаем активную ссылку, в том числе при просмотре документа. -#}
 <nav><strong>Mini Search</strong>
 <a href="/" {% if section=="Поиск" %}aria-current="page"{% endif %}>Поиск</a>
 <a href="/documents" {% if section in ("Документы","Документ") %}aria-current="page"{% endif %}>Документы</a></nav>
 <main>
+{# Одна форма служит для добавления и замены. При замене скрытое поле передаёт ID. -#}
 {% macro upload(id=none) %}
 <form action="/upload" method="post" enctype="multipart/form-data">
 {% if id %}<input type="hidden" name="doc_id" value="{{ id }}">{% endif %}
 <input type="file" name="file" aria-label="Файл TXT или MD" accept=".txt,.md" required>
 <button>{{ "Заменить" if id else "Добавить" }}</button></form>
 {% endmacro %}
+{# Обработчик в web.py передаёт данные нужного экрана. Ошибку выводим первой. -#}
 {% if error %}
 <h1>Ошибка</h1><p role="alert">{{ error }}</p><a href="/">К поиску</a>
 {% elif doc %}
@@ -41,6 +45,7 @@ small,p{color:#48645b}
 <h3>Заменить содержимое</h3>{{ upload(doc.id) }}
 <p>Удаление из коллекции не затронет исходный файл.</p>
 <form action="/documents/{{ doc.id }}/delete" method="post"><button class="danger">Удалить из коллекции</button></form>
+{# Пустой список тоже означает страницу коллекции, поэтому проверяем наличие переменной. -#}
 {% elif documents is defined %}
 <h1>Документы</h1>
 {{ upload() }}<p>Файлы TXT и MD в кодировке UTF-8</p>
@@ -55,6 +60,7 @@ small,p{color:#48645b}
 <input type="search" name="query" aria-label="Запрос" value="{{ query }}" placeholder="Например, python testing" required>
 <select name="mode" aria-label="Режим"><option value="AND">Все слова · AND</option><option value="OR" {% if mode=="OR" %}selected{% endif %}>Любое слово · OR</option></select>
 <button>Найти</button></form>
+{# До первого запроса hits отсутствует. Пустой список означает поиск без совпадений. -#}
 {% if hits is defined %}<h3>Найдено: {{ hits|length }}</h3>
 {% for hit in hits %}<article><a href="/documents/{{ hit.id }}">{{ hit.name }}</a><pre>{{ hit.snippet }}</pre></article>
 {% else %}<p>Попробуйте другие слова или режим OR.</p>{% endfor %}

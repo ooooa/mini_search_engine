@@ -4,6 +4,7 @@ from .conftest import server
 
 
 def test_forms(tmp_path: Path) -> None:
+    """Проверяет формы поиска, загрузки, замены и удаления на работающем сайте."""
     with server(tmp_path) as web:
         assert 'action="/search"' in web.get("/").text
         assert 'action="/upload"' in web.get("/documents").text
@@ -26,6 +27,8 @@ def test_forms(tmp_path: Path) -> None:
             ).status_code
             == 400
         )
+        # После неудачной замены и документ, и фрагмент должны показывать
+        # прежний текст с экранированными HTML-тегами.
         for body in (
             web.get("/documents/3").text,
             web.post("/search", data={"query": "sample"}).text,
@@ -40,8 +43,10 @@ def test_forms(tmp_path: Path) -> None:
 
 
 def test_web_invalid_input(tmp_path: Path) -> None:
+    """Проверяет коды ошибок и сохранность коллекции после неверных запросов."""
     with server(tmp_path) as web:
         web.post("/demo").raise_for_status()
+        # Ошибку ввода (400) отличаем от обращения к отсутствующему документу (404).
         for response, code, message in [
             (
                 web.post("/search", data={"query": "python", "mode": "XOR"}),
